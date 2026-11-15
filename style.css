@@ -339,3 +339,59 @@ a.link-btn { text-decoration: none; }
 .cover-temple, .home-temple { display: block; box-sizing: border-box; text-align: center; text-decoration: none; color: var(--ink); }
 .cover-temple { margin: 0 0 12px; }
 .home-temple { margin-top: 12px; }
+
+/* ---------- 我的修行歷程（v0.13.0） ---------- */
+.hist-card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); border-color: var(--accent); background: linear-gradient(135deg, var(--accent-soft), var(--card) 70%); }
+.hist-card-icon { font-size: 2rem; }
+.hist-card-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.hist-card-main b { font-family: var(--serif); font-size: 1.15rem; letter-spacing: .08em; }
+.hist-card-go { font-size: 1.6rem; color: var(--accent); }
+.hist-tabs { display: flex; gap: 6px; overflow-x: auto; margin: -4px -16px 14px; padding: 2px 16px 8px; scrollbar-width: none; }
+.hist-tabs::-webkit-scrollbar { display: none; }
+.hist-tabs a { flex: none; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-size: .92rem; }
+.hist-tabs a.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.hist-h3 { font-family: var(--serif); font-size: 1rem; margin: 18px 0 8px; color: var(--accent); }
+.hist-phase { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.hist-phase:last-child { border-bottom: 0; }
+.hist-phase p { margin: 4px 0 0; }
+.hist-ms, .hist-books { margin: 0; padding-left: 1.2em; }
+.hist-ms li, .hist-books li { margin: 4px 0; }
+.hist-quote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 8px 8px 0; font-family: var(--serif); }
+.hist-concepts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.hist-concept { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.hist-concept p { margin: 4px 0; font-size: .92rem; }
+.hist-tl { border-left: 2px solid var(--line); margin-left: 8px; padding-left: 18px; }
+.hist-tl-item { position: relative; margin-bottom: 18px; }
+.hist-tl-item::before { content: ''; position: absolute; left: -25px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 2px solid var(--accent); }
+.hist-tl-item.milestone::before { background: var(--accent); }
+.hist-tl-year { color: var(--accent); font-weight: 600; font-size: .9rem; }
+.hist-tl-title { font-family: var(--serif); font-size: 1.08rem; font-weight: 600; margin: 2px 0 4px; }
+.hist-tl-body { margin-bottom: 4px; }
+.hist-note-row { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); padding: 10px 14px; margin-bottom: 8px; }
+.hist-note-row > span:last-child { display: flex; flex-direction: column; }
+.hist-num { flex: none; width: 2em; height: 2em; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: .85rem; }
+.hist-hw-list { margin-top: 8px; }
+.hist-hw-list a { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.hist-hw-list a > span:nth-child(2) { flex: 1; }
+.hist-article { line-height: 1.9; }
+.hist-article h2 { font-family: var(--serif); font-size: 1.35em; margin: 4px 0; }
+.hist-label { margin: 18px 0 6px; font-weight: 600; color: var(--accent); font-size: .9em; }
+.hist-quote-block, .hist-refl-block { padding: 10px 14px; border-radius: 0 10px 10px 0; font-family: var(--serif); }
+.hist-quote-block { border-left: 4px solid #6f9fc7; background: var(--card); }
+.hist-refl-block { border-left: 4px solid var(--line); background: var(--card); margin-bottom: 12px; }
+.hist-pre { white-space: pre-wrap; word-break: break-word; font-family: var(--serif); margin-top: 12px; }
+.hist-pager { display: flex; justify-content: space-between; gap: 10px; margin: 18px 0 8px; }
+.hist-pager .btn, .sutra-head a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
+.hist-diary { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+.hist-diary ul { margin: 6px 0; padding-left: 1.2em; }
+.hist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.hist-grid.one { grid-template-columns: 1fr; }
+.hist-img { padding: 0; border: 0; background: var(--bg); border-radius: 8px; overflow: hidden; aspect-ratio: 1; display: block; width: 100%; }
+.hist-grid.one .hist-img, .card > .hist-img { aspect-ratio: auto; }
+.hist-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hist-grid.one .hist-img img, .card > .hist-img img { height: auto; object-fit: contain; }
+.hist-noimg { padding: 20px 6px; text-align: center; }
+.hist-lb { text-align: center; margin-bottom: 12px; }
+.hist-lb img { max-width: 100%; max-height: 70vh; border-radius: 8px; display: block; margin: 0 auto 8px; }
+.hist-lb-card { max-width: 900px; }
+@media (min-width: 600px) { .hist-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }

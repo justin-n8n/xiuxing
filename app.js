@@ -1,7 +1,7 @@
 /* 修行紀錄 App（34.修行紀錄App）：念經與功課、佛號、打坐（流水聲）、日記（語音）、抄經（描紅）、首頁、迴向、離線、雲端同步 */
 'use strict';
 
-const APP_VERSION = '0.12.6';
+const APP_VERSION = '0.13.0';
 
 /* ---------- 診斷模式（10/21：手機設定頁點不動）：網址加 ?diag 才會出現，畫面上方顯示手指點到什麼、有沒有錯誤 ---------- */
 (function diag() {
@@ -446,10 +446,10 @@ function toast(msg) {
 }
 
 function openModal(html) {
-  $('#modalCard').innerHTML = html; $('#modal').hidden = false;
+  $('#modalCard').classList.remove('hist-lb-card'); $('#modalCard').innerHTML = html; $('#modal').hidden = false;
   return $('#modalCard');
 }
-function closeModal() { $('#modal').hidden = true; $('#modalCard').innerHTML = ''; }
+function closeModal() { $('#modal').hidden = true; $('#modalCard').innerHTML = ''; $('#modalCard').classList.remove('hist-lb-card'); }
 
 /** 迴向：按「迴向」才算完成（Q23）。回傳 true／false；選的對象放在 lastDedTo（v0.12.0）。
     opts：no、yes 改按鈕字；brief 不再顯示迴向文（畫面上已經有回向偈時用） */
@@ -588,6 +588,7 @@ function stopWater(sec = 3) {
 /* ---------- 路由 ---------- */
 const routes = {
   cover: renderCover, home: renderHome, temple: renderTemple, sutra: renderSutra, chant: renderChant, sit: renderSit, copy: renderCopy, diary: renderDiary, settings: renderSettings,
+  history: renderHistory,
 };
 async function route(keepScroll = false) {
   const [name, ...rest] = (location.hash.slice(1) || 'home').split('/');
@@ -915,6 +916,7 @@ async function renderHome() {
       ${daySummary(today, logs, diary) || '<p class="muted" style="margin:0">今天還沒有紀錄。從下面選一項功課開始吧 🙏</p>'}
       <a class="btn big home-temple" href="#temple">🌿 一分鐘小寺</a>
     </div>
+    ${await histHomeCard()}
     <div class="card">
       <h2>累積</h2>
       <div class="stats">
@@ -985,6 +987,240 @@ function daySummary(key, logs, diary) {
   const who = [...new Set(ls.flatMap(l => l.dedicatedTo || []))];
   if (who.length) parts.push(`🙏 迴向給 ${who.map(esc).join('、')}`);
   return `<div class="chips" style="margin-top:4px">${parts.map(p => `<span class="tag" style="font-size:.9rem">${p}</span>`).join('')}</div>`;
+}
+
+/* ---------- 我的修行歷程（v0.13.0，11/15：把 14 號聖嚴書院及修行閱讀筆記放進來）----------
+   資料是私人的（筆記、作業、證書、照片），不放進公開的程式：14 號的「產生App歷程資料.py」把 歷程資料.json、
+   圖片_NN.json 放進雲端硬碟「修行紀錄_私人資料／修行歷程」，App 透過 Apps Script（v3.5）下載存在這台
+   （kv hist＋himg:<名稱>，不同步、不進備份檔），之後沒網路也看得到。筆記與作業 100% 照原文。 */
+const HIST_TABS = [['overview', '總覽'], ['timeline', '時間軸'], ['notes', '筆記'], ['homework', '作業'], ['canxue', '參學'], ['certs', '證書'], ['photos', '照片']];
+const histUrls = {};
+let histBusy = null;
+async function himgURL(name) {
+  if (!name) return '';
+  if (!histUrls[name]) { const b = await kvGet('himg:' + name, null); if (!b) return ''; histUrls[name] = URL.createObjectURL(b); }
+  return histUrls[name];
+}
+/** 和雲端硬碟「修行歷程」對一次：只下載新的或改過的檔；雲端拿掉的檔，這台也拿掉它的圖片 */
+function syncHistory(force, onStep) {
+  if (histBusy) return histBusy;
+  histBusy = (async () => {
+    const cfg = await kvGet('sync', {});
+    if (!cfg.url || !cfg.pass) { await kvSet('histError', '還沒設定雲端同步（⚙ 設定 → 雲端同步），設定好才能下載修行歷程'); return 0; }
+    if (!navigator.onLine) { await kvSet('histError', '沒有網路，有網路時再下載'); return 0; }
+    if (!force && Date.now() - await kvGet('histAt', 0) < 6 * 3600e3 && await kvGet('hist', null)) return 0;
+    let j;
+    try { j = await syncPost(cfg, { action: 'histlist' }); }
+    catch (err) {
+      await kvSet('histError', /不認得的動作/.test(err.message) ? 'Apps Script 還是舊版，要更新到 v3.5 才能下載修行歷程' : err.message);
+      return 0;
+    }
+    const newest = {}; // 同名的檔只留最新那一個（雲端硬碟偶爾會有兩個同名檔）
+    for (const f of j.files || []) if (/^(歷程資料|圖片_\d+)\.json$/.test(f.name) && (!newest[f.name] || f.updated > newest[f.name].updated)) newest[f.name] = f;
+    const files = Object.values(newest).sort((a, b) => a.name.localeCompare(b.name));
+    if (!files.some(f => f.name === '歷程資料.json')) { await kvSet('histError', '雲端硬碟「修行歷程」資料夾裡還沒有歷程資料，請小輝放進去'); return 0; }
+    const old = await kvGet('histFiles', []), list = [];
+    let got = 0, failed = 0, n = 0;
+    for (const f of files) {
+      n++;
+      const o = old.find(x => x.id === f.id);
+      if (force !== 'all' && o && o.updated === f.updated && (f.name !== '歷程資料.json' || await kvGet('hist', null))) { list.push(o); continue; }
+      onStep?.(`下載中 ${n}/${files.length}…`);
+      try {
+        const g = await syncPost(cfg, { action: 'gethist', fileId: f.id });
+        const obj = JSON.parse(g.text);
+        const rec = { id: f.id, name: f.name, updated: f.updated, imgs: [] };
+        if (f.name === '歷程資料.json') await kvSet('hist', obj);
+        else {
+          for (const [name, b64] of Object.entries(obj.images || {})) {
+            const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            await kvSet('himg:' + name, new Blob([bin], { type: obj.mime || 'image/webp' }));
+            if (histUrls[name]) { URL.revokeObjectURL(histUrls[name]); delete histUrls[name]; }
+            rec.imgs.push(name);
+          }
+        }
+        list.push(rec); got++;
+      } catch (_) {
+        failed++;
+        const keep = o || old.find(x => x.name === f.name); // 雲端換了新檔（id 變了）但沒下載成功：先留舊的圖
+        if (keep) list.push(keep);
+      }
+    }
+    // 最後才清：只刪「現在所有檔都沒用到」的圖（圖換包、重新產生換 id 都不會誤刪）
+    const inUse = new Set(list.flatMap(x => x.imgs || []));
+    for (const o of old) for (const name of o.imgs || []) if (!inUse.has(name)) { await kvDel('himg:' + name); if (histUrls[name]) { URL.revokeObjectURL(histUrls[name]); delete histUrls[name]; } }
+    await kvSet('histFiles', list);
+    await kvSet('histError', failed ? `有 ${failed} 個檔沒下載成功，下次再試` : '');
+    if (!failed) await kvSet('histAt', Date.now());
+    return got;
+  })().finally(() => { histBusy = null; });
+  return histBusy;
+}
+async function histHomeCard() {
+  const h = await kvGet('hist', null), c = h?.counts;
+  return `<a class="card hist-card" href="#history">
+    <span class="hist-card-icon">📜</span>
+    <span class="hist-card-main"><b>我的修行歷程</b>
+      <span class="small muted">${c ? `聖嚴書院三年・修行閱讀筆記 ${c.notes} 篇・作業 ${c.homework} 篇・證書 ${c.certs} 張・照片 ${c.photos} 張` : '聖嚴書院三年、修行閱讀筆記、作業、法鼓山參學、證書與照片'}</span></span>
+    <span class="hist-card-go">›</span></a>`;
+}
+const histRich = s => esc(s).replace(/\[\[BR\]\]|\n/g, '<br>').replace(/\[\[B\]\]/g, '<b>').replace(/\[\[\/B\]\]/g, '</b>');
+const histPara = s => esc(s).replace(/\n/g, '<br>');
+async function renderHistory(sub = 'overview', a, b) {
+  setTitle('我的修行歷程');
+  const h = await kvGet('hist', null);
+  const err = await kvGet('histError', '');
+  const tabs = `<nav class="hist-tabs" aria-label="修行歷程分頁">${HIST_TABS.map(([id, name]) =>
+    `<a href="#history/${id}" class="${id === sub || (sub === 'note' && id === 'notes') || (sub === 'hw' && id === 'homework') ? 'on' : ''}">${name}</a>`).join('')}</nav>`;
+  if (!h) {
+    view.innerHTML = `${tabs}<div class="card"><h2>📜 我的修行歷程</h2>
+      <p>聖嚴書院三年的作業、修行閱讀筆記、法鼓山參學、證書與照片，第一次要從雲端硬碟下載（約 13 MB，之後沒網路也看得到）。</p>
+      <p class="small muted" id="histMsg">${esc(err)}</p>
+      <button class="btn primary big" data-a="dl">⬇️ 下載修行歷程</button></div>`;
+    view.onclick = async e => {
+      if (!e.target.closest('[data-a="dl"]')) return;
+      const btn = e.target.closest('button'); btn.disabled = true;
+      await syncHistory(true, s => { const m = $('#histMsg'); if (m) m.textContent = s; });
+      if (await kvGet('hist', null)) { if (location.hash.startsWith('#history')) route(); } else { const m = $('#histMsg'); if (m) m.textContent = await kvGet('histError', '下載失敗'); btn.disabled = false; }
+    };
+    if (!err) $('[data-a="dl"]').click(); // 第一次進來直接下載
+    return;
+  }
+  syncHistory(false).then(got => { if (got && location.hash.startsWith('#history')) route(true); }); // 背景看雲端有沒有新版
+  const fb = await fontButtons();
+  let html = '';
+  if (sub === 'note') html = await histNote(h, Number(a), fb);
+  else if (sub === 'hw') html = await histHw(h, Number(a), Number(b), fb);
+  else html = await (HIST_PAGES[sub] || HIST_PAGES.overview)(h);
+  view.innerHTML = tabs + html;
+  let fs = fb.size;
+  view.onclick = async e => {
+    const f = e.target.closest('[data-fs]');
+    if (f) { fs = Math.min(36, Math.max(14, fs + Number(f.dataset.fs))); const t = $('#htext'); if (t) t.style.fontSize = fs + 'px'; kvSet('fontSize', fs); return; }
+    const im = e.target.closest('[data-img]');
+    if (im) { histLightbox(im.dataset.group ? [...view.querySelectorAll(`[data-group="${im.dataset.group}"]`)].map(x => x.dataset.img) : [im.dataset.img], im.dataset.img, im.dataset.cap); return; }
+    if (e.target.closest('[data-a="refresh"]')) { toast('正在檢查雲端有沒有新版…'); const got = await syncHistory(true); toast(got ? `已更新 ${got} 個檔` : (await kvGet('histError', '') || '已經是最新的')); route(true); }
+  };
+  $$('.hist-tabs a.on').forEach(x => x.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  await histFillImgs();
+}
+/** 圖片先放名稱，畫好頁面再一張張換成這台存的圖（沒下載到的顯示「圖片還沒下載」） */
+async function histFillImgs() {
+  for (const el of $$('img[data-himg]')) {
+    const u = await himgURL(el.dataset.himg);
+    if (u) el.src = u; else el.replaceWith(Object.assign(document.createElement('div'), { className: 'hist-noimg small muted', textContent: '圖片還沒下載' }));
+  }
+}
+const himg = (name, cap, group, cls = '') => `<button class="hist-img ${cls}" data-img="${esc(name)}" data-cap="${esc(cap || '')}"${group ? ` data-group="${esc(group)}"` : ''}><img data-himg="${esc(name)}" alt="${esc(cap || '')}" loading="lazy"></button>`;
+async function histLightbox(list, cur, cap) {
+  let i = Math.max(0, list.indexOf(cur));
+  const caps = Object.fromEntries([...view.querySelectorAll('[data-img]')].map(x => [x.dataset.img, x.dataset.cap]));
+  const card = openModal(`<div class="hist-lb"><img id="lbImg" alt=""><div class="small muted" id="lbCap"></div></div>
+    <div class="modal-actions">${list.length > 1 ? '<button class="btn" data-a="prev">‹ 上一張</button>' : ''}<button class="btn" data-a="close">關閉</button>${list.length > 1 ? '<button class="btn" data-a="next">下一張 ›</button>' : ''}</div>`);
+  card.classList.add('hist-lb-card');
+  const show = async () => { $('#lbImg').src = await himgURL(list[i]); $('#lbCap').textContent = `${caps[list[i]] || cap || ''}${list.length > 1 ? `（${i + 1}／${list.length}）` : ''}`; };
+  card.onclick = e => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'close') { closeModal(); return; }
+    i = (i + (a === 'next' ? 1 : -1) + list.length) % list.length; show();
+  };
+  await show();
+}
+const HIST_PAGES = {
+  async overview(h) {
+    const c = h.counts, ov = h.overview;
+    return `
+      <div class="card"><h2>修行旅程</h2>
+        <div class="stats">
+          <div class="stat"><b>3</b><span>聖嚴書院（年）</span></div>
+          <div class="stat"><b>${c.homework}</b><span>書院作業（篇）</span></div>
+          <div class="stat"><b>${c.notes}</b><span>修行閱讀筆記（篇）</span></div>
+          <div class="stat"><b>${c.certs}</b><span>證書（張）</span></div>
+        </div></div>
+      <div class="card"><h2>三大階段</h2>${ov.phases.map(p => `<div class="hist-phase"><b>${esc(p.title)}</b><p>${histPara(p.body)}</p></div>`).join('')}</div>
+      <div class="card"><h2>重要里程碑</h2><ul class="hist-ms">${ov.milestones.map(m => `<li><b>${esc(m.date)}</b> ${esc(m.text)}</li>`).join('')}</ul></div>
+      <div class="card"><h2>核心修行精神</h2>${ov.quotes.map(q => `<blockquote class="hist-quote"><div class="small muted">${esc(q.label)}</div>${esc(q.text)}</blockquote>`).join('')}</div>
+      <div class="card"><h2>核心佛法</h2><div class="hist-concepts">${h.concepts.map(x => `<div class="hist-concept"><b>${esc(x.title)}</b><p>${esc(x.desc)}</p><span class="small muted">${esc(x.from)}</span></div>`).join('')}</div></div>
+      <div class="card"><h2>閱讀書目</h2>${h.books.map(g => `<h3 class="hist-h3">${esc(g.group)}</h3><ul class="hist-books">${g.items.map(b => `<li><b>${esc(b.title)}</b> <span class="small muted">${esc(b.author)}</span></li>`).join('')}</ul>`).join('')}</div>
+      <p class="small muted" style="text-align:center">資料整理：${esc(h.builtAt)}（14.聖嚴書院及修行閱讀筆記）・<button class="link-btn" data-a="refresh">檢查雲端有沒有新版</button></p>`;
+  },
+  async timeline(h) {
+    return `<div class="hist-tl">${h.timeline.map(t => `
+      <div class="hist-tl-item ${esc(t.kind)}">
+        <div class="hist-tl-year">${esc(t.year)}</div>
+        <div class="hist-tl-title">${esc(t.title)}</div>
+        <div class="hist-tl-body">${histRich(t.body)}</div>
+        <div>${t.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
+      </div>`).join('')}</div>`;
+  },
+  async notes(h) {
+    return `<p class="small muted">2014 年 6 月 — 2015 年 7 月，每週一篇，共 ${h.notes.length} 篇。點一篇看全文。</p>
+      ${h.notes.map(n => `<a class="card hist-note-row" href="#history/note/${n.num}">
+        <span class="hist-num">${n.num}</span>
+        <span><b>${esc(n.theme)}</b><span class="small muted">${esc(n.date)}・${esc(n.source)}</span></span></a>`).join('')}`;
+  },
+  async homework(h) {
+    return `${h.courseImg ? `<div class="card"><h2>佛學初階班課程要目</h2>${himg(h.courseImg, '佛學初階班課程要目')}</div>` : ''}
+      ${h.homework.map((s, si) => {
+        const sem = h.semesters[si] || {};
+        return `<div class="card"><h2>${esc(s.name)}</h2>
+          <p class="small muted" style="margin:-6px 0 8px">${esc([sem.period, s.period.replace(/^[\d年月\s\-－—~～]+[｜|]\s*/, '')].filter(Boolean).join('・'))}・${s.items.length} 份</p>
+          ${sem.topics ? `<div>${sem.topics.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
+          ${sem.quote ? `<blockquote class="hist-quote">${esc(sem.quote)}</blockquote>` : ''}
+          <div class="hist-hw-list">${s.items.map((it, ii) => `<a href="#history/hw/${si}/${ii}"><span class="hist-num">${esc(it.num)}</span><span>${esc(it.topic)}</span><span class="small muted">${esc(it.date)}</span></a>`).join('')}</div>
+        </div>`;
+      }).join('')}`;
+  },
+  async canxue(h) {
+    const x = h.canxue;
+    return `<div class="card"><h2>參學的意義</h2><p>${histPara(x.intro)}</p></div>
+      ${x.phases.map(p => `<div class="card"><h2>${esc(p.title)}</h2><p class="small muted" style="margin-top:-6px">${esc(p.sub)}</p>
+        ${p.body ? `<p>${histPara(p.body)}</p>` : ''}
+        ${p.cards.map(c => `<div class="hist-diary"><div class="small muted">${esc(c.date)}・${esc(c.num)}</div><b>${esc(c.title)}</b>
+          <ul>${c.learns.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${c.feeling ? `<blockquote class="hist-quote">${esc(c.feeling)}</blockquote>` : ''}</div>`).join('')}
+      </div>`).join('')}
+      ${x.growth.length ? `<div class="card"><h2>參學過程的成長與體悟</h2>${x.growth.map(g => `<div class="hist-phase"><b>${esc(g.title)}</b><p>${histPara(g.body)}</p></div>`).join('')}</div>` : ''}`;
+  },
+  async certs(h) {
+    return h.certs.map(c => `<div class="card"><h2>${esc(c.title.replace(/^[^\w一-鿿]+/u, ''))}</h2>
+      <div class="hist-grid ${c.items.length === 1 ? 'one' : ''}">${c.items.map(i => himg(i.img, i.label, 'certs')).join('')}</div>
+      ${c.caption ? `<p class="small muted">${esc(c.caption)}</p>` : ''}</div>`).join('');
+  },
+  async photos(h) {
+    const tabs = [...new Set(h.albums.map(a => a.tab))];
+    return `<p class="small muted">每個活動挑幾張精選（共 ${h.counts.photos} 張，全部 ${h.counts.photosAll} 張在電腦的 14 號資料夾）。點照片放大，左右翻看同一本。</p>
+      ${tabs.map(t => `<h3 class="hist-h3">${esc(t)}</h3>${h.albums.filter(a => a.tab === t && a.photos.length).map((a, ai) => `
+        <div class="card"><h2>${esc(a.title)}<span class="small muted" style="font-weight:400">・精選 ${a.photos.length}／${a.total} 張</span></h2>
+          <div class="hist-grid">${a.photos.map(p => himg(p, a.title, `${t}-${ai}`)).join('')}</div></div>`).join('')}`).join('')}`;
+  },
+};
+async function histNote(h, num, fb) {
+  const i = h.notes.findIndex(n => n.num === num), n = h.notes[i];
+  if (!n) return '<p class="muted">找不到這篇筆記。</p>';
+  const prev = h.notes[i - 1], next = h.notes[i + 1];
+  return `<div class="sutra-head"><a class="btn" href="#history/notes">‹ 筆記</a><span class="grow"></span>${fb.html}</div>
+    <article class="hist-article" id="htext" style="font-size:${fb.size}px">
+      <div class="small muted">修行閱讀筆記 ${n.num}・${esc(n.date)}</div>
+      <h2>${esc(n.theme)}</h2>
+      <div class="small muted">${esc(n.source)}</div>
+      <div class="hist-label">📖 書摘</div><div class="hist-quote-block">${histPara(n.quote)}</div>
+      <div class="hist-label">🪷 省思</div><div class="hist-refl-block">${histPara(n.reflection)}</div>
+      <div>${(n.tags || []).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
+    </article>
+    <div class="hist-pager">${prev ? `<a class="btn" href="#history/note/${prev.num}">‹ 第 ${prev.num} 篇</a>` : '<span></span>'}${next ? `<a class="btn" href="#history/note/${next.num}">第 ${next.num} 篇 ›</a>` : '<span></span>'}</div>`;
+}
+async function histHw(h, si, ii, fb) {
+  const s = h.homework[si], it = s?.items[ii];
+  if (!it) return '<p class="muted">找不到這份作業。</p>';
+  const prev = ii > 0 ? [si, ii - 1] : si > 0 ? [si - 1, h.homework[si - 1].items.length - 1] : null;
+  const next = ii < s.items.length - 1 ? [si, ii + 1] : si < h.homework.length - 1 ? [si + 1, 0] : null;
+  return `<div class="sutra-head"><a class="btn" href="#history/homework">‹ 作業</a><span class="grow"></span>${fb.html}</div>
+    <article class="hist-article" id="htext" style="font-size:${fb.size}px">
+      <div class="small muted">${esc(s.name)}・第 ${esc(it.num)} 份・${esc(it.date)}</div>
+      <h2>${esc(it.topic)}</h2>
+      <div class="hist-pre">${esc(it.text)}</div>
+    </article>
+    <div class="hist-pager">${prev ? `<a class="btn" href="#history/hw/${prev[0]}/${prev[1]}">‹ 上一份</a>` : '<span></span>'}${next ? `<a class="btn" href="#history/hw/${next[0]}/${next[1]}">下一份 ›</a>` : '<span></span>'}</div>`;
 }
 
 /* ---------- 念經 ---------- */
