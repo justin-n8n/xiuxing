@@ -395,3 +395,21 @@ a.link-btn { text-decoration: none; }
 .hist-lb img { max-width: 100%; max-height: 70vh; border-radius: 8px; display: block; margin: 0 auto 8px; }
 .hist-lb-card { max-width: 900px; }
 @media (min-width: 600px) { .hist-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
+
+/* ✍️ 怎麼新增筆記（v0.13.1） */
+.hist-howto-link { margin-bottom: 12px; }
+.hist-howto { padding-left: 1.2em; margin: 6px 0; line-height: 1.8; }
+.hist-howto-tpl { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: .95em; line-height: 1.7;
+  background: var(--bg, #f6f1e7); border: 1px dashed var(--line, #d9cdb8); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+a.btn.primary.big { display: block; text-align: center; text-decoration: none; }
+/* ❓ 說明（v0.13.1） */
+.hist-help-h { font-size: 1.15em; margin: 22px 4px 8px; scroll-margin-top: 70px; }
+.hist-help-toc a { margin-right: 6px; white-space: nowrap; }
+.hist-help-tbl { overflow-x: auto; }
+.hist-help-tbl table { width: 100%; border-collapse: collapse; font-size: .95em; }
+.hist-help-tbl th, .hist-help-tbl td { border-bottom: 1px solid var(--line); padding: 7px 6px; text-align: left; vertical-align: top; }
+.hist-help-tbl th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.hist-help-tbl td:first-child { white-space: nowrap; font-weight: 600; }
+.hist-help-toc a, .hist-howto a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.hist-help-msg { padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.7; }
+.hist-help-msg:last-child { border-bottom: 0; }

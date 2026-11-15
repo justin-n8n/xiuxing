@@ -1,7 +1,7 @@
 /* 修行紀錄 App（34.修行紀錄App）：念經與功課、佛號、打坐（流水聲）、日記（語音）、抄經（描紅）、首頁、迴向、離線、雲端同步 */
 'use strict';
 
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 
 /* ---------- 診斷模式（10/21：手機設定頁點不動）：網址加 ?diag 才會出現，畫面上方顯示手指點到什麼、有沒有錯誤 ---------- */
 (function diag() {
@@ -993,7 +993,7 @@ function daySummary(key, logs, diary) {
    資料是私人的（筆記、作業、證書、照片），不放進公開的程式：14 號的「產生App歷程資料.py」把 歷程資料.json、
    圖片_NN.json 放進雲端硬碟「修行紀錄_私人資料／修行歷程」，App 透過 Apps Script（v3.5）下載存在這台
    （kv hist＋himg:<名稱>，不同步、不進備份檔），之後沒網路也看得到。筆記與作業 100% 照原文。 */
-const HIST_TABS = [['overview', '總覽'], ['timeline', '時間軸'], ['notes', '筆記'], ['homework', '作業'], ['canxue', '參學'], ['certs', '證書'], ['photos', '照片']];
+const HIST_TABS = [['overview', '總覽'], ['timeline', '時間軸'], ['notes', '筆記'], ['homework', '作業'], ['canxue', '參學'], ['certs', '證書'], ['photos', '照片'], ['help', '說明']];
 const histUrls = {};
 let histBusy = null;
 async function himgURL(name) {
@@ -1071,7 +1071,7 @@ async function renderHistory(sub = 'overview', a, b) {
   const h = await kvGet('hist', null);
   const err = await kvGet('histError', '');
   const tabs = `<nav class="hist-tabs" aria-label="修行歷程分頁">${HIST_TABS.map(([id, name]) =>
-    `<a href="#history/${id}" class="${id === sub || (sub === 'note' && id === 'notes') || (sub === 'hw' && id === 'homework') ? 'on' : ''}">${name}</a>`).join('')}</nav>`;
+    `<a href="#history/${id}" class="${id === sub || ((sub === 'note' || sub === 'howto') && id === 'notes') || (sub === 'hw' && id === 'homework') ? 'on' : ''}">${name}</a>`).join('')}</nav>`;
   if (!h) {
     view.innerHTML = `${tabs}<div class="card"><h2>📜 我的修行歷程</h2>
       <p>聖嚴書院三年的作業、修行閱讀筆記、法鼓山參學、證書與照片，第一次要從雲端硬碟下載（約 13 MB，之後沒網路也看得到）。</p>
@@ -1097,6 +1097,8 @@ async function renderHistory(sub = 'overview', a, b) {
   view.onclick = async e => {
     const f = e.target.closest('[data-fs]');
     if (f) { fs = Math.min(36, Math.max(14, fs + Number(f.dataset.fs))); const t = $('#htext'); if (t) t.style.fontSize = fs + 'px'; kvSet('fontSize', fs); return; }
+    const j = e.target.closest('[data-jump]');
+    if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView(); return; }
     const im = e.target.closest('[data-img]');
     if (im) { histLightbox(im.dataset.group ? [...view.querySelectorAll(`[data-group="${im.dataset.group}"]`)].map(x => x.dataset.img) : [im.dataset.img], im.dataset.img, im.dataset.cap); return; }
     if (e.target.closest('[data-a="refresh"]')) { toast('正在檢查雲端有沒有新版…'); const got = await syncHistory(true); toast(got ? `已更新 ${got} 個檔` : (await kvGet('histError', '') || '已經是最新的')); route(true); }
@@ -1142,7 +1144,104 @@ const HIST_PAGES = {
       <div class="card"><h2>核心修行精神</h2>${ov.quotes.map(q => `<blockquote class="hist-quote"><div class="small muted">${esc(q.label)}</div>${esc(q.text)}</blockquote>`).join('')}</div>
       <div class="card"><h2>核心佛法</h2><div class="hist-concepts">${h.concepts.map(x => `<div class="hist-concept"><b>${esc(x.title)}</b><p>${esc(x.desc)}</p><span class="small muted">${esc(x.from)}</span></div>`).join('')}</div></div>
       <div class="card"><h2>閱讀書目</h2>${h.books.map(g => `<h3 class="hist-h3">${esc(g.group)}</h3><ul class="hist-books">${g.items.map(b => `<li><b>${esc(b.title)}</b> <span class="small muted">${esc(b.author)}</span></li>`).join('')}</ul>`).join('')}</div>
+      <p style="text-align:center"><a class="btn" href="#history/howto">✍️ 怎麼新增筆記</a></p>
       <p class="small muted" style="text-align:center">資料整理：${esc(h.builtAt)}（14.聖嚴書院及修行閱讀筆記）・<button class="link-btn" data-a="refresh">檢查雲端有沒有新版</button></p>`;
+  },
+  /** ❓ 說明（v0.13.1）：使用＋維護。正本是 34 號 修行歷程_使用與維護說明.md，改一邊要改另一邊；不寫網址、密語、文件 ID（程式是公開的） */
+  async help(h) {
+    const tbl = (head, rows) => `<div class="hist-help-tbl"><table><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    const ul = items => `<ul class="hist-howto">${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    return `<div class="card hist-help-toc"><h2>❓ 使用與維護說明</h2>
+        <p class="small muted">App v${esc(APP_VERSION)}・資料整理 ${esc(h.builtAt)}</p>
+        <p><a href="#history/help" data-jump="use">一、使用說明</a>　<a href="#history/help" data-jump="keep">二、維護說明</a>　<a href="#history/help" data-jump="msg">畫面上出現……</a></p></div>
+      <h2 class="hist-help-h" id="use">一、使用說明</h2>
+      <div class="card"><h2>打開</h2>${ul([
+        '首頁「今天」下面的大卡片「📜 我的修行歷程」。',
+        '第一次會自動下載約 13 MB（建議 Wi-Fi），之後沒網路也看得到。',
+        '要先設定雲端同步（⚙ 設定 → 雲端同步：網址、密語），跟修行紀錄同步用的是同一組。'])}</div>
+      <div class="card"><h2>八個分頁</h2>${tbl(['分頁', '內容'], [
+        ['總覽', '修行旅程數字、三大階段、里程碑、核心修行精神、核心佛法、閱讀書目'],
+        ['時間軸', '一路走來的修行事件，依年份排'],
+        ['筆記', '修行閱讀筆記全文（最上面有「✍️ 怎麼新增筆記」）'],
+        ['作業', '聖嚴書院六學期作業全文'],
+        ['參學', '法鼓山參學義工的歷程與日記'],
+        ['證書', '受五戒、菩薩戒、上課證書、法鼓山'],
+        ['照片', '每個活動的精選照片'],
+        ['說明', '這一頁']])}</div>
+      <div class="card"><h2>怎麼看</h2>${ul([
+        '筆記、作業點進去是全文：用 A−／A＋ 調字大小（跟念經共用），下面「上一篇／下一篇」。',
+        '照片、證書：點一下放大，「上一張／下一張」翻同一本。',
+        '全部照片（約 1,700 張）和影片在電腦 14 號資料夾，App 只放精選。'])}</div>
+      <div class="card"><h2>更新</h2>${ul([
+        '打開修行歷程時，每 6 小時會自動看一次雲端有沒有新版，只下載有變的檔。',
+        '想馬上看：總覽最下面「檢查雲端有沒有新版」。'])}</div>
+      <div class="card"><h2>新增修行筆記</h2>${ul([
+        '寫在 Google 文件「修行筆記草稿」，回筆電跟小輝說「<b>新增修行筆記</b>」。',
+        '<a href="#history/howto">✍️ 看詳細步驟、打開草稿 ›</a>'])}</div>
+      <div class="card"><h2>換手機、清瀏覽資料</h2>${ul([
+        '修行歷程的資料存在這台，不在「匯出備份」裡；正本在雲端，不怕丟。',
+        '清了瀏覽資料或換手機：先在設定填回雲端同步，再打開修行歷程就會重新下載。'])}</div>
+      <h2 class="hist-help-h" id="keep">二、維護說明</h2>
+      <p class="small muted">小輝照做；阿輝知道大概就好。</p>
+      <div class="card"><h2>資料怎麼流</h2><ol class="hist-howto">
+        <li><b>正本</b>：電腦 14 號資料夾的四個網頁（主視覺化、作業集、證書集、照片集）和原始照片。</li>
+        <li><b>轉換</b>：14 號「程式/產生App歷程資料.py」→ 歷程資料.json（文字）＋圖片_01～06.json（證書與精選照片）；精選哪幾張在「程式/精選照片.json」。</li>
+        <li><b>放雲端</b>：放到雲端硬碟「修行紀錄_私人資料／修行歷程」；只覆蓋有變的檔，舊檔留在「舊版本」。</li>
+        <li><b>讀取</b>：Apps Script「修行紀錄-同步」v3.5 的 histlist、gethist，只讀、不排隊。</li>
+        <li><b>App</b>：存在這台，不同步、不進備份檔。</li></ol></div>
+      <div class="card"><h2>口令（在筆電跟小輝說）</h2>${tbl(['說', '小輝做什麼'], [
+        ['新增修行筆記', '讀草稿 → 列給你確認 → 照原文加進 14 號 → 更新修行歷程'],
+        ['更新修行歷程', '在 14 號跑產生程式並放上雲端'],
+        ['換照片', '例：「鈔經日記換成第 5、9 張」→ 改精選照片設定，再更新修行歷程']])}</div>
+      <div class="card"><h2>守則</h2>${ul([
+        '筆記、作業 <b>100% 照原文</b>，不摘錄、不改寫。',
+        '照片、筆記、草稿網址只放私人雲端，<b>不進公開的 GitHub</b>。',
+        '改 Apps Script 一律「部署 → 管理部署作業 → ✏️ 編輯 → 建立新版本」，<b>不要按「新增部署作業」</b>（網址會變，每台都要重設）。',
+        'App 改版：版本號、sw.js、index.html 四個 ?v= 一起改。'])}</div>
+      <h2 class="hist-help-h" id="msg">畫面上出現……</h2>
+      <div class="card">${[
+        ['還沒設定雲端同步', '這台沒填網址、密語', '⚙ 設定 → 雲端同步填好'],
+        ['要更新到 v3.5', 'Apps Script 還是舊版', '照守則更新 Apps Script'],
+        ['資料夾裡還沒有歷程資料', '雲端「修行歷程」沒有資料', '跟小輝說「更新修行歷程」'],
+        ['圖片還沒下載', '那個圖片包沒下載成功', '有網路時按「檢查雲端有沒有新版」'],
+        ['有 N 個檔沒下載成功', '網路斷了', '下次打開會自動再試'],
+        ['沒有網路', '離線', '有網路再試；已下載的照常看']].map(([m, why, fix]) => `<div class="hist-help-msg"><b>「${m}」</b><div><span class="muted">原因：</span>${why}</div><div><span class="muted">怎麼辦：</span>${fix}</div></div>`).join('')}</div>
+      <p class="small muted" style="text-align:center">說明正本：34 號「修行歷程_使用與維護說明.md」</p>`;
+  },
+  /** ✍️ 怎麼新增筆記（v0.13.1）：草稿網址放在私人的歷程資料（draftUrl），不放公開程式；步驟正本是 14 號 新增修行筆記_步驟.md */
+  async howto(h) {
+    const url = /^https:\/\/docs\.google\.com\//.test(h.draftUrl || '') ? h.draftUrl : '';
+    return `<div class="card"><h2>✍️ 怎麼新增修行筆記</h2>
+        <p>手機、平板、筆電都能寫，寫的都是同一份 Google 文件，會自動同步。</p>
+        ${url ? `<a class="btn primary big" href="${esc(url)}" target="_blank" rel="noopener">📝 打開修行筆記草稿</a>`
+              : '<p class="small muted">草稿網址還沒放進資料，請小輝更新修行歷程。</p>'}
+        <p class="small muted">文件在雲端硬碟「修行紀錄_私人資料」，只有你看得到。</p></div>
+      <div class="card"><h2>① 寫（隨時、哪一台都可以）</h2>
+        <p>複製文件裡的「範本」，貼在分隔線下面的最上面，照著填：</p>
+        <pre class="hist-howto-tpl">【日期】115.11.20
+【主題】（可空著，小輝建議）
+【出處】人生雜誌＿期 P＿／書名 P＿
+【標籤】（可空著，小輝建議）
+【摘錄】
+把原文照書抄在這裡
+
+【心得】
+你的體會</pre>
+        <ul class="hist-howto">
+          <li>日期用民國年，跟前面的筆記一樣。</li>
+          <li>手寫的也可以：在文件裡「插入 → 圖片 → 相機」直接拍。</li>
+          <li>一次寫幾篇都可以，累積起來一起交。</li></ul></div>
+      <div class="card"><h2>② 交給小輝（要在筆電）</h2>
+        <ul class="hist-howto">
+          <li>回到筆電，跟小輝說「<b>新增修行筆記</b>」。</li>
+          <li>小輝先列給你確認：編號、日期，以及建議的主題和標籤。</li>
+          <li><b>摘錄和心得一字不改</b>；你說好後小輝放進 14 號、更新修行歷程，並在文件把那篇標「✅ 已收」。</li></ul></div>
+      <div class="card"><h2>③ 在 App 看</h2>
+        <ul class="hist-howto">
+          <li>6 小時內會自動抓新版。</li>
+          <li>想馬上看：總覽最下面按「檢查雲端有沒有新版」。</li>
+          <li>新筆記會接在「筆記」分頁最後面（第 34 篇起）。</li></ul></div>
+      <p style="text-align:center"><a class="btn" href="#history/notes">‹ 回筆記</a></p>`;
   },
   async timeline(h) {
     return `<div class="hist-tl">${h.timeline.map(t => `
@@ -1154,7 +1253,9 @@ const HIST_PAGES = {
       </div>`).join('')}</div>`;
   },
   async notes(h) {
-    return `<p class="small muted">2014 年 6 月 — 2015 年 7 月，每週一篇，共 ${h.notes.length} 篇。點一篇看全文。</p>
+    return `<a class="card hist-card hist-howto-link" href="#history/howto"><span class="hist-card-icon">✍️</span>
+        <span class="hist-card-main"><b>怎麼新增筆記</b><span class="small muted">手機、平板、筆電都能寫，寫好跟小輝說「新增修行筆記」</span></span><span class="hist-card-go">›</span></a>
+      <p class="small muted">${h.notes.length > 33 ? '2014 年 6 月起' : '2014 年 6 月 — 2015 年 7 月，每週一篇'}，共 ${h.notes.length} 篇。點一篇看全文。</p>
       ${h.notes.map(n => `<a class="card hist-note-row" href="#history/note/${n.num}">
         <span class="hist-num">${n.num}</span>
         <span><b>${esc(n.theme)}</b><span class="small muted">${esc(n.date)}・${esc(n.source)}</span></span></a>`).join('')}`;
