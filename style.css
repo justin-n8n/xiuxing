@@ -413,3 +413,17 @@ a.btn.primary.big { display: block; text-align: center; text-decoration: none; }
 .hist-help-toc a, .hist-howto a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .hist-help-msg { padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.7; }
 .hist-help-msg:last-child { border-bottom: 0; }
+
+/* ❓ 說明（v0.13.2）：整個 App 的使用＋維護說明，內容由 34 號 文件說明/ 的 .md 產生 */
+.help-tabs { margin-bottom: 10px; }
+.help-tabs a.chip { text-decoration: none; }
+a.btn { text-decoration: none; }
+.doc { line-height: 1.75; overflow-wrap: anywhere; }
+.doc h1 { font-family: var(--serif); font-size: 1.25rem; color: var(--accent); margin: 0 0 8px; }
+.doc h2 { font-size: 1.05rem; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin: 22px 0 8px; }
+.doc blockquote { margin: 8px 0; padding: 8px 12px; background: var(--bg); border-left: 4px solid var(--accent); color: var(--muted); font-size: .9rem; }
+.doc table { border-collapse: collapse; width: 100%; font-size: .9rem; display: block; overflow-x: auto; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; min-width: 5em; }
+.doc th { background: var(--bg); }
+.doc code { background: var(--bg); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.doc ul, .doc ol { padding-left: 1.3em; }

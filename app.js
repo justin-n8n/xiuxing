@@ -1,7 +1,7 @@
 /* 修行紀錄 App（34.修行紀錄App）：念經與功課、佛號、打坐（流水聲）、日記（語音）、抄經（描紅）、首頁、迴向、離線、雲端同步 */
 'use strict';
 
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.13.2';
 
 /* ---------- 診斷模式（10/21：手機設定頁點不動）：網址加 ?diag 才會出現，畫面上方顯示手指點到什麼、有沒有錯誤 ---------- */
 (function diag() {
@@ -588,8 +588,22 @@ function stopWater(sec = 3) {
 /* ---------- 路由 ---------- */
 const routes = {
   cover: renderCover, home: renderHome, temple: renderTemple, sutra: renderSutra, chant: renderChant, sit: renderSit, copy: renderCopy, diary: renderDiary, settings: renderSettings,
-  history: renderHistory,
+  history: renderHistory, help: renderHelp,
 };
+
+/* ---------- ❓ 說明（v0.13.2）：整個 App 的使用＋維護說明。內容在 help.js，由 34 號 文件說明/ 的 .md 產生（工具/產生說明網頁.py），不要手改；
+   修行歷程自己的說明在 HIST 的 help 分頁（正本 修行歷程_使用與維護說明.md） ---------- */
+async function renderHelp(which) {
+  setTitle('說明'); setTab('');
+  if (which !== 'use' && which !== 'maint') which = (await kvGet('helpTab', 'use')) === 'maint' ? 'maint' : 'use';
+  await kvSet('helpTab', which);
+  const has = typeof HELP === 'object' && HELP[which];
+  view.innerHTML = `
+    <div class="row" style="gap:8px;margin-bottom:10px"><a class="btn" href="#home">‹ 首頁</a><span class="grow"></span><a class="btn" href="#settings">⚙ 設定</a></div>
+    <div class="chips help-tabs">${[['use', '📖 使用說明'], ['maint', '🛠️ 維護說明']].map(([k, l]) => `<a class="chip ${k === which ? 'on' : ''}" href="#help/${k}">${l}</a>`).join('')}</div>
+    <div class="card doc">${has ? HELP[which] : '<p>說明還沒載入，連上網路再打開一次。</p>'}</div>
+    <p class="small muted" style="text-align:center">📜 我的修行歷程的說明：<a href="#history/help">修行歷程 → 說明</a><br>修行紀錄 v${esc(APP_VERSION)}</p>`;
+}
 async function route(keepScroll = false) {
   const [name, ...rest] = (location.hash.slice(1) || 'home').split('/');
   const fn = routes[name] || renderHome;
@@ -909,7 +923,7 @@ async function renderHome() {
     ? `<div class="banner">🧪 目前是<b>測試期間</b>：三段全部做完後，到設定填「正式啟用日」，累積就從那天算起。</div>` : '';
 
   view.innerHTML = `
-    <div class="row" style="justify-content:flex-end;gap:14px;margin:-6px 0 6px">${askLink('link-btn')}<a class="link-btn" href="${BLESS_URL}" target="_blank" rel="noopener">🎴 心靈處方籤</a><button class="link-btn" onclick="location.hash='cover'">🪷 回封面</button></div>
+    <div class="row" style="justify-content:flex-end;gap:14px;margin:-6px 0 6px">${askLink('link-btn')}<a class="link-btn" href="${BLESS_URL}" target="_blank" rel="noopener">🎴 心靈處方籤</a><button class="link-btn" onclick="location.hash='cover'">🪷 回封面</button><a class="link-btn" href="#help">❓ 說明</a></div>
     ${testing}
     <div class="card">
       <h2>今天 ${fmtDay(today)}</h2>
@@ -1197,7 +1211,7 @@ const HIST_PAGES = {
         '筆記、作業 <b>100% 照原文</b>，不摘錄、不改寫。',
         '照片、筆記、草稿網址只放私人雲端，<b>不進公開的 GitHub</b>。',
         '改 Apps Script 一律「部署 → 管理部署作業 → ✏️ 編輯 → 建立新版本」，<b>不要按「新增部署作業」</b>（網址會變，每台都要重設）。',
-        'App 改版：版本號、sw.js、index.html 四個 ?v= 一起改。'])}</div>
+        'App 改版：版本號、sw.js、index.html 五個 ?v= 一起改（整個 App 的維護說明在首頁「❓ 說明」）。'])}</div>
       <h2 class="hist-help-h" id="msg">畫面上出現……</h2>
       <div class="card">${[
         ['還沒設定雲端同步', '這台沒填網址、密語', '⚙ 設定 → 雲端同步填好'],
@@ -2466,6 +2480,10 @@ async function renderSettings() {
   const theme = localStorage.getItem('theme') || 'auto';
   const customList = (arr, kind) => arr.length ? `<ul class="list">${arr.map((x, i) => `<li class="row" style="padding:8px 0"><span class="grow">${esc(x.name || x)}${x.unit ? `（${esc(x.unit)}）` : ''}</span><button class="link-btn" data-rm="${kind}:${i}">移除</button></li>`).join('')}</ul>` : '<p class="small muted" style="margin:0">（還沒有）</p>';
   view.innerHTML = `
+    <div class="card">
+      <h2>❓ 說明</h2>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" href="#help/use">📖 使用說明</a><a class="btn" href="#help/maint">🛠️ 維護說明</a></div>
+    </div>
     <div class="card">
       <h2>我的名字</h2>
       <label class="field"><span>名字（封面「＿＿的修行日誌」）</span><input type="text" id="myName" value="${esc(settings.myName)}"></label>
