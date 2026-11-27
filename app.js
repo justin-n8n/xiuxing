@@ -1,7 +1,7 @@
 /* 修行紀錄 App（34.修行紀錄App）：念經與功課、佛號、打坐（流水聲）、日記（語音）、抄經（描紅）、首頁、迴向、離線、雲端同步 */
 'use strict';
 
-const APP_VERSION = '0.13.2';
+const APP_VERSION = '0.13.3';
 
 /* ---------- 診斷模式（10/21：手機設定頁點不動）：網址加 ?diag 才會出現，畫面上方顯示手指點到什麼、有沒有錯誤 ---------- */
 (function diag() {
@@ -1956,19 +1956,30 @@ function drawGlyph(ctx, ch, x, y, s, color) {
   ctx.fillText(ch, x + s / 2, y + s * .53);
 }
 /** 筆畫存成 0～1 的座標（相對於那個字的格子），畫到任何大小的格子都一樣比例 */
+// 11/27 v0.13.3 筆觸改平順（Justin 選 A 平順硬筆）：原本粗細直接跟力道（最粗約細的 2 倍）、一小段一小段分開畫，
+// 下筆、轉角、收筆壓得重就冒出大圓點。現在：力道只讓粗細小幅變化、沿著筆畫慢慢跟上，線用中點二次曲線連成平滑的一條。
 function drawStrokes(ctx, x, y, s, strokes) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   strokes.forEach(st => {
     ctx.strokeStyle = ctx.fillStyle = INKS[st.c] || INKS.black;
-    const P = st.p;
-    for (let i = 1; i < P.length; i++) {
-      ctx.lineWidth = penWidth(s, (P[i - 1][2] + P[i][2]) / 2);
-      ctx.beginPath(); ctx.moveTo(x + P[i - 1][0] * s, y + P[i - 1][1] * s); ctx.lineTo(x + P[i][0] * s, y + P[i][1] * s); ctx.stroke();
-    }
-    if (P.length === 1) { ctx.beginPath(); ctx.arc(x + P[0][0] * s, y + P[0][1] * s, penWidth(s, P[0][2]) / 2, 0, 7); ctx.fill(); }
+    const P = st.p, W = strokeW(P, s);
+    for (let i = 1; i < P.length; i++) strokePiece(ctx, x, y, s, P, W, i, i === P.length - 1);
+    if (P.length === 1) { ctx.beginPath(); ctx.arc(x + P[0][0] * s, y + P[0][1] * s, W[0] / 2, 0, 7); ctx.fill(); }
   });
 }
-const penWidth = (s, p) => s * .055 * (.45 + 1.1 * (p || .5));
+const penWidth = (s, p) => s * .055 * (.8 + .4 * (p || .5));
+/** 每一點的粗細：從中間值開始，每點只往力道的粗細靠近 15%，就不會一下筆就一顆大圓點 */
+function strokeW(P, s) { const W = []; let v = penWidth(s, .5); for (const q of P) { v += (penWidth(s, q[2]) - v) * .15; W.push(v); } return W; }
+/** 畫第 i 段：從上一段的中點，以 P[i-1] 為控制點彎到這一段的中點；tail＝最後一段，再接到筆畫終點 */
+function strokePiece(ctx, x, y, s, P, W, i, tail) {
+  const X = k => x + P[k][0] * s, Y = k => y + P[k][1] * s;
+  const mx = (X(i - 1) + X(i)) / 2, my = (Y(i - 1) + Y(i)) / 2;
+  ctx.lineWidth = W[i]; ctx.beginPath();
+  if (i === 1) { ctx.moveTo(X(0), Y(0)); ctx.lineTo(mx, my); }
+  else { ctx.moveTo((X(i - 2) + X(i - 1)) / 2, (Y(i - 2) + Y(i - 1)) / 2); ctx.quadraticCurveTo(X(i - 1), Y(i - 1), mx, my); }
+  if (tail) ctx.lineTo(X(i), Y(i));
+  ctx.stroke();
+}
 const cellXY = (i, size) => { const c = size / GRID; return [size - (Math.floor(i / GRID) + 1) * c, (i % GRID) * c, c]; }; // 直書：由右到左、由上到下
 
 /** 畫整頁：寫好的格子放手寫字，沒寫的放淡灰字（guide=false 時不畫，存圖用）；cur 是正在寫的格子 */
@@ -2147,10 +2158,12 @@ async function renderCopyPage(id) {
       if (cur.erase) { eraseAt(p); continue; }
       const pts = cur.s.p, last = pts[pts.length - 1];
       if (Math.hypot(p[0] - last[0], p[1] - last[1]) < .004) continue;
-      pts.push(p); drawStrokes(ictx, 0, 0, box, [{ c: cur.s.c, p: [last, p] }]);
+      pts.push(p);
+      ictx.lineCap = 'round'; ictx.lineJoin = 'round'; ictx.strokeStyle = INKS[cur.s.c] || INKS.black;
+      strokePiece(ictx, 0, 0, box, pts, strokeW(pts, box), pts.length - 1, true); // 只畫新的一段（尾巴先接到筆尖，放筆後整個重畫）
     }
   });
-  const end = e => { if (cur && e.pointerId === cur.id) { cur = null; keepDraft(); save(); } };
+  const end = e => { if (cur && e.pointerId === cur.id) { const wasInk = !cur.erase; cur = null; if (wasInk) redrawInk(); keepDraft(); save(); } };
   bxink.addEventListener('pointerup', end); bxink.addEventListener('pointercancel', end);
 
   // 點整頁上寫過的字 → 跳過去重寫（Q9）
